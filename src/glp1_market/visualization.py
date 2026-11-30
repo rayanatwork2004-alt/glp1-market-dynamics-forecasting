@@ -1,4 +1,4 @@
-"""Publication-quality executive visualization functions."""
+"""Create the static charts saved by the pipeline."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ BRAND_PALETTE = {
 
 
 def _set_theme() -> None:
-    """Apply a consistent executive visualization theme."""
+    """Use the same fonts and grid style across the charts."""
     sns.set_theme(
         context="talk",
         style="whitegrid",
@@ -52,7 +52,7 @@ def plot_dual_axis_market_trajectory(
     forecasts: pd.DataFrame,
     output_path: Optional[Path] = None,
 ) -> plt.Figure:
-    """Plot historical/projected pharma and nutrition revenue trajectories."""
+    """Plot synthetic prescription revenue and nutrition sales over time."""
     _set_theme()
 
     pharma_hist = pharma.groupby("Month")["Gross_Revenue_USD"].sum()
@@ -132,7 +132,7 @@ def plot_dual_axis_market_trajectory(
     )
 
     ax1.set_title(
-        "GLP-1 Commercial Expansion and Companion Nutrition Ripple Effect",
+        "Synthetic GLP-1 Revenue and Nutrition Sales",
         pad=16,
     )
     ax1.set_xlabel("Month")

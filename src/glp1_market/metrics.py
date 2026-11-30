@@ -1,4 +1,4 @@
-"""Commercial metrics and life-sciences business logic."""
+"""Calculate share, growth and concentration for the synthetic market."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import pandas as pd
 
 
 def calculate_monthly_market_share(pharma: pd.DataFrame) -> pd.DataFrame:
-    """Calculate monthly brand TRx market share within the GLP-1 class."""
+    """Divide each brand's monthly prescriptions by the synthetic panel total."""
     result = pharma.copy()
     monthly_total = result.groupby("Month")["TRx"].transform("sum")
     result["TRx_Market_Share"] = np.where(
@@ -21,7 +21,7 @@ def calculate_monthly_market_share(pharma: pd.DataFrame) -> pd.DataFrame:
 
 
 def calculate_annual_market_share(pharma: pd.DataFrame) -> pd.DataFrame:
-    """Calculate annual brand TRx market share within the GLP-1 class."""
+    """Divide each brand's annual prescriptions by the synthetic panel total."""
     annual = (
         pharma.assign(Year=pharma["Month"].dt.year)
         .groupby(["Year", "Brand_Name"], as_index=False)["TRx"]
@@ -51,11 +51,10 @@ def calculate_segment_cagr(
     segment_col: str,
     value_col: str,
 ) -> pd.DataFrame:
-    """Calculate segment CAGR using annual totals across available years.
+    """Calculate the average annual growth rate between the first and last positive year.
 
-    CAGR is computed from the first positive annual value to the last positive
-    annual value. This avoids treating pre-launch zero prescription volume as
-    an economic starting point for later entrants.
+    Start with a positive value so months before a simulated launch do not
+    create an undefined growth calculation.
     """
     annual = (
         data.assign(Year=data["Month"].dt.year)
@@ -93,7 +92,7 @@ def calculate_annual_yoy_growth(
     segment_col: str,
     value_col: str,
 ) -> pd.DataFrame:
-    """Calculate annual year-over-year growth to complement endpoint CAGR."""
+    """Compare each annual total with the previous year for the same segment."""
     annual = (
         data.assign(Year=data["Month"].dt.year)
         .groupby([segment_col, "Year"], as_index=False)[value_col]
@@ -105,11 +104,10 @@ def calculate_annual_yoy_growth(
 
 
 def calculate_monthly_hhi(pharma: pd.DataFrame) -> pd.DataFrame:
-    """Calculate monthly HHI using percentage-share squared convention.
+    """Add squared brand percentage shares to measure concentration.
 
-    The resulting HHI lies between 0 and 10,000. Higher values indicate a more
-    concentrated market. This function intentionally reports the conventional
-    antitrust scale rather than a 0-to-1 normalized HHI.
+    HHI uses a 0 to 10,000 scale. A higher value means more volume is held
+    by fewer brands within the synthetic panel.
     """
     shares = calculate_monthly_market_share(pharma)
     shares["Share_Percent"] = shares["TRx_Market_Share"] * 100.0
@@ -126,7 +124,7 @@ def build_commercial_metrics(
     pharma: pd.DataFrame,
     supplements: pd.DataFrame,
 ) -> dict[str, pd.DataFrame]:
-    """Build the complete commercial metric pack."""
+    """Collect the share, growth and concentration tables."""
     return {
         "monthly_market_share": calculate_monthly_market_share(pharma),
         "annual_market_share": calculate_annual_market_share(pharma),

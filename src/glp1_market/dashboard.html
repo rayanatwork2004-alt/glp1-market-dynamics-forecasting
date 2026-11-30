@@ -224,342 +224,591 @@ details p {font-size:14px}
 <script>
 "use strict";
 const data = JSON.parse(document.getElementById("data").textContent);
-const el = id => document.getElementById(id);
-const fmt = new Intl.NumberFormat("en-US", {notation:"compact", maximumFractionDigits:2});
-const pct = n => n == null ? "—" : (n*100).toFixed(1)+"%";
-const compact = n => n == null ? "—" : fmt.format(n);
-const money = n => n == null ? "—" : (n < 0 ? "-$" : "$")+compact(Math.abs(n));
-const total = (rows,key) => rows.reduce((sum,row)=>sum+row[key],0);
-const month = d => /^\d{4}-\d{2}-/.test(d) ? d.slice(0,7) : d;
-const colors = ["#67e8ce","#ffc078","#b8a9ff","#ff8eb1"];
-const brandColors = {Ozempic:colors[0], Wegovy:colors[1], Mounjaro:colors[2], Zepbound:colors[3]};
-const svgNS = "http://www.w3.org/2000/svg";
-function node(tag, attrs, label) {
-  const item = document.createElementNS(svgNS,tag);
-  Object.entries(attrs).forEach(([key,val])=>item.setAttribute(key,val));
-  if (label !== undefined) item.textContent=label;
-  return item;
+const getElement = id => document.getElementById(id);
+const numberFormatter = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 2
+});
+const formatPercent = value => value == null ? "—" : (value * 100).toFixed(1) + "%";
+const formatCount = value => value == null ? "—" : numberFormatter.format(value);
+
+function formatMoney(value) {
+  if (value == null) return "—";
+  const sign = value < 0 ? "-$" : "$";
+  return sign + formatCount(Math.abs(value));
 }
-function chart(id, title, dates, series, format, band, showPoints = true, selectedIndex = -1, bars = false) {
-  const w=720,h=255,left=67,right=24,top=12,bottom=30;
-  const values=series.flatMap(s=>s.values).concat(band ? [...band.high,...band.low] : []).filter(Number.isFinite);
+const sumColumn = (rows, key) => rows.reduce((sum, row) => sum + row[key], 0);
+const formatPeriod = d => /^\d{4}-\d{2}-/.test(d) ? d.slice(0, 7) : d;
+const colors = ["#67e8ce", "#ffc078", "#b8a9ff", "#ff8eb1"];
+const brandColors = {
+  Ozempic: colors[0],
+  Wegovy: colors[1],
+  Mounjaro: colors[2],
+  Zepbound: colors[3]
+};
+const svgNS = "http://www.w3.org/2000/svg";
+
+function createSvgElement(tag, attributes, label) {
+  const element = document.createElementNS(svgNS, tag);
+  Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, value));
+  if (label !== undefined) element.textContent = label;
+  return element;
+}
+// Shared drawing code keeps the chart labels and colours consistent.
+function drawChart(id, title, dates, series, format, band, showPoints = true, selectedIndex = -1,
+  bars = false) {
+  const width = 720;
+  const height = 255;
+  const left = 67;
+  const right = 24;
+  const top = 12;
+  const bottom = 30;
+  const values = series.flatMap(line => line.values).concat(band ? [...band.high, ...band.low] : [])
+    .filter(Number.isFinite);
   if (!values.length) {
-    el(id).textContent=title+" · No values available for this selection.";
+    getElement(id).textContent = title + " · No values available for this selection.";
     return;
   }
-  const min=Math.min(0,...values);
-  const max=Math.max(1,...values)*1.06;
-  const floor=min < 0 ? min*1.06 : 0;
-  const x=i=>left+i*(w-left-right)/Math.max(1,dates.length-1);
-  const y=v=>h-bottom-(v-floor)/(max-floor)*(h-top-bottom);
-  const svg=node("svg",{viewBox:"0 0 "+w+" "+h,role:"img","aria-label":title});
-  svg.append(node("title",{},title));
-  for(let i=0;i<=4;i++){
-    const v=floor+(max-floor)*i/4;
-    svg.append(node("line",{x1:left,x2:w-right,y1:y(v),y2:y(v),stroke:"#2b3a50"}));
-    svg.append(node("text",{x:left-8,y:y(v)+4,"text-anchor":"end","font-size":12,fill:"#a8b8cf"},format(v)));
+  const min = Math.min(0, ...values);
+  const max = Math.max(1, ...values) * 1.06;
+  const floor = min < 0 ? min * 1.06 : 0;
+  const xPosition = index => left + index * (width - left - right) / Math.max(1, dates.length - 1);
+  const yPosition = value => height - bottom - (value - floor) / (max - floor) * (height - top -
+    bottom);
+  const svg = createSvgElement("svg", {
+    viewBox: "0 0 " + width + " " + height,
+    role: "img",
+    "aria-label": title
+  });
+  svg.append(createSvgElement("title", {}, title));
+  for (let index = 0; index <= 4; index++) {
+    const value = floor + (max - floor) * index / 4;
+    svg.append(createSvgElement("line", {
+      x1: left,
+      x2: width - right,
+      y1: yPosition(value),
+      y2: yPosition(value),
+      stroke: "#2b3a50"
+    }));
+    svg.append(createSvgElement("text", {
+      x: left - 8,
+      y: yPosition(value) + 4,
+      "text-anchor": "end",
+      "font-size": 12,
+      fill: "#a8b8cf"
+    }, format(value)));
   }
-  const selectedX = selectedIndex >= 0 && selectedIndex < dates.length ? x(selectedIndex) : null;
+  const selectedX = selectedIndex >= 0 && selectedIndex < dates.length ? xPosition(selectedIndex) :
+    null;
   if (selectedX !== null) {
-    svg.append(node("rect", {x:selectedX-8, y:top, width:16, height:h-bottom-top,
-      fill:"#31465e", "data-selected-period":dates[selectedIndex]}));
+    svg.append(createSvgElement("rect", {
+      x: selectedX - 8,
+      y: top,
+      width: 16,
+      height: height - bottom - top,
+      fill: "#31465e",
+      "data-selected-period": dates[selectedIndex]
+    }));
   }
-  const marks=dates.length <= 4 ? dates.map((_,i)=>i) : [0,Math.floor((dates.length-1)/2),dates.length-1];
-  [...new Set(marks)].filter(i=>i>=0).forEach(i=>svg.append(node("text",
-    {x:x(i),y:h-7,"text-anchor":"middle","font-size":12,fill:"#a8b8cf"},month(dates[i]))));
-  if(band){
-    const upper=band.high.flatMap((v,i)=>v==null?[]:[[x(i),y(v)]]);
-    const lower=band.low.flatMap((v,i)=>v==null?[]:[[x(i),y(v)]]).reverse();
-    svg.append(node("polygon",{points:[...upper,...lower].join(" "),fill:"#263f50"}));
+  const marks = dates.length <= 4 ? dates.map((_, index) => index) : [0, Math.floor((dates.length -
+    1) / 2), dates.length - 1];
+  [...new Set(marks)].filter(index => index >= 0).forEach(index => svg.append(createSvgElement(
+    "text", {
+      x: xPosition(index),
+      y: height - 7,
+      "text-anchor": "middle",
+      "font-size": 12,
+      fill: "#a8b8cf"
+    }, formatPeriod(dates[index]))));
+  if (band) {
+    const upper = band.high.flatMap((value, index) => value == null ? [] : [
+      [xPosition(index), yPosition(value)]
+    ]);
+    const lower = band.low.flatMap((value, index) => value == null ? [] : [
+      [xPosition(index), yPosition(value)]
+    ]).reverse();
+    svg.append(createSvgElement("polygon", {
+      points: [...upper, ...lower].join(" "),
+      fill: "#263f50"
+    }));
   }
   const selectedPoints = [];
-  series.forEach(s=>{
-    let path="", pen=false;
-    s.values.forEach((v,i)=>{
-      if(!Number.isFinite(v)){pen=false;return;}
-      path+=(pen?" L":" M")+x(i)+" "+y(v);
+  series.forEach(line => {
+    let linePath = "",
+      hasPreviousPoint = false;
+    line.values.forEach((value, index) => {
+      if (!Number.isFinite(value)) {
+        hasPreviousPoint = false;
+        return;
+      }
+      linePath += (hasPreviousPoint ? " L" : " M") + xPosition(index) + " " + yPosition(
+        value);
       if (bars) {
-        svg.append(node("rect", {x:x(i)-20,y:Math.min(y(v),y(0)),width:40,
-          height:Math.abs(y(v)-y(0)),fill:s.color,rx:4}));
+        svg.append(createSvgElement("rect", {
+          x: xPosition(index) - 20,
+          y: Math.min(yPosition(value), yPosition(0)),
+          width: 40,
+          height: Math.abs(yPosition(value) - yPosition(0)),
+          fill: line.color,
+          rx: 4
+        }));
       }
       if (showPoints) {
-        const isSelected = i === selectedIndex;
+        const isSelected = index === selectedIndex;
         if (isSelected) {
-          const point = node("circle", {cx:x(i), cy:y(v), r:7, fill:s.color,
-            stroke:"#fff", "stroke-width":2});
-          point.append(node("title", {}, s.label + " · " + dates[i] + " · " + format(v)));
+          const point = createSvgElement("circle", {
+            cx: xPosition(index),
+            cy: yPosition(value),
+            r: 7,
+            fill: line.color,
+            stroke: "#fff",
+            "stroke-width": 2
+          });
+          point.append(createSvgElement("title", {}, line.label + " · " + dates[index] +
+            " · " + format(value)));
           selectedPoints.push(point);
         } else {
-          const point=node("circle", {cx:x(i), cy:y(v), r:4, fill:s.color});
-          point.append(node("title", {}, s.label+" · "+dates[i]+" · "+format(v)));
+          const point = createSvgElement("circle", {
+            cx: xPosition(index),
+            cy: yPosition(value),
+            r: 4,
+            fill: line.color
+          });
+          point.append(createSvgElement("title", {}, line.label + " · " + dates[index] +
+            " · " + format(value)));
           svg.append(point);
         }
       }
-      pen=true;
+      hasPreviousPoint = true;
     });
-    svg.append(node("path",{d:path,fill:"none",stroke:s.color,"stroke-width":2.5,
-      "stroke-dasharray":s.dash?"6 4":"none"}));
+    svg.append(createSvgElement("path", {
+      d: linePath,
+      fill: "none",
+      stroke: line.color,
+      "stroke-width": 2.5,
+      "stroke-dasharray": line.dash ? "6 4" : "none"
+    }));
   });
   if (selectedX !== null) {
-    svg.append(node("line", {x1:selectedX, x2:selectedX, y1:top, y2:h-bottom,
-      stroke:"#d9eaff", "stroke-width":2}));
+    svg.append(createSvgElement("line", {
+      x1: selectedX,
+      x2: selectedX,
+      y1: top,
+      y2: height - bottom,
+      stroke: "#d9eaff",
+      "stroke-width": 2
+    }));
     svg.append(...selectedPoints);
   }
-  const heading=document.createElement("h3");heading.textContent=title;
-  const legend=document.createElement("div");legend.className="legend";
-  [...series,...(band?[{label:"95% prediction interval",color:"#263f50"}]:[])].forEach(s=>{
-    const label=document.createElement("span");
-    const swatch=document.createElement("span");swatch.className="swatch";swatch.style.background=s.color;
-    label.append(swatch,s.label);legend.append(label);
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  const legend = document.createElement("div");
+  legend.className = "legend";
+  [...series, ...(band ? [{
+    label: "95% prediction interval",
+    color: "#263f50"
+  }] : [])].forEach(line => {
+    const label = document.createElement("span");
+    const swatch = document.createElement("span");
+    swatch.className = "swatch";
+    swatch.style.background = line.color;
+    label.append(swatch, line.label);
+    legend.append(label);
   });
-  el(id).replaceChildren(...(bars ? [heading,svg] : [heading,svg,legend]));
+  getElement(id).replaceChildren(...(bars ? [heading, svg] : [heading, svg, legend]));
 }
-function table(id, label, heads, rows) {
-  if (!rows.length) { el(id).textContent=label+" · No results available for this selection."; return; }
-  const table=document.createElement("table");
-  table.createCaption().textContent=label;
-  const head=table.createTHead().insertRow();
-  heads.forEach(name=>{const th=document.createElement("th");th.scope="col";th.textContent=name;head.append(th);});
-  const body=table.createTBody();
-  rows.forEach(row=>{const tr=body.insertRow();row.forEach(v=>tr.insertCell().textContent=v);});
-  el(id).replaceChildren(table);
+
+function drawTable(id, label, columnNames, rows) {
+  if (!rows.length) {
+    getElement(id).textContent = label + " · No results available for this selection.";
+    return;
+  }
+  const tableElement = document.createElement("table");
+  tableElement.createCaption().textContent = label;
+  const headerRow = tableElement.createTHead().insertRow();
+  columnNames.forEach(name => {
+    const headerCell = document.createElement("th");
+    headerCell.scope = "col";
+    headerCell.textContent = name;
+    headerRow.append(headerCell);
+  });
+  const tableBody = tableElement.createTBody();
+  rows.forEach(row => {
+    const tableRow = tableBody.insertRow();
+    row.forEach(value => tableRow.insertCell().textContent = value);
+  });
+  getElement(id).replaceChildren(tableElement);
 }
-function cards(id, items){
-  el(id).replaceChildren(...items.map(([label,value])=>{
-    const card=document.createElement("div");card.className="card";
-    const number=document.createElement("strong");number.textContent=value;
-    card.append(label,number);return card;
+
+function drawCards(id, items) {
+  getElement(id).replaceChildren(...items.map(([label, value]) => {
+    const card = document.createElement("div");
+    card.className = "card";
+    const number = document.createElement("strong");
+    number.textContent = value;
+    card.append(label, number);
+    return card;
   }));
 }
-function options(id, names){el(id).replaceChildren(...names.map(n=>new Option(n,n)));}
-const history=data.history;
-const dates=[...new Set(history.map(r=>r.Month))].sort();
-const brands=[...new Set(history.map(r=>r.Brand_Name))].sort();
-const monthly = new Map(dates.map(d=>[d,total(history.filter(r=>r.Month===d),"TRx")]));
-const latest=history.filter(r=>r.Month===dates.at(-1)).sort((a,b)=>b.TRx-a.TRx);
-cards("market-cards",[["Latest monthly TRx",compact(monthly.get(dates.at(-1)))],
-  ["Leading brand",latest[0].Brand_Name],["Leader share",pct(latest[0].TRx/monthly.get(dates.at(-1)))]]);
-chart("market-chart","Brand share over time",dates,brands.map((b,i)=>({
-  label:b,color:brandColors[b] ?? colors[i],values:dates.map(d=>monthly.get(d) > 0 && history.find(r=>r.Month===d&&r.Brand_Name===b) ? history.find(r=>r.Month===d&&r.Brand_Name===b).TRx/monthly.get(d) : null)
-})),pct);
-table("market-table","Competitive landscape · "+month(dates.at(-1)),
-  ["Brand","Manufacturer","Molecule","TRx","Panel share"],
-  latest.map(r=>[r.Brand_Name,r.Manufacturer,r.Molecule,compact(r.TRx),pct(r.TRx/monthly.get(r.Month))]));
-const segments=[...new Set(data.forecasts.filter(r=>r.Metric!=="Gross_Revenue_USD").map(r=>r.Segment))];
-options("segment",segments);if(segments.includes("Zepbound"))el("segment").value="Zepbound";
-function updateForecast(){
-  const segment=el("segment").value,h=Number(el("horizon").value);
-  const forecast=data.forecasts.filter(r=>r.Segment===segment&&r.Metric!=="Gross_Revenue_USD")
-    .sort((a,b)=>a.Month.localeCompare(b.Month)).slice(0,h);
+
+function setOptions(id, names) {
+  getElement(id).replaceChildren(...names.map(n => new Option(n, n)));
+}
+// The market and forecast sections below use synthetic data.
+const history = data.history;
+const dates = [...new Set(history.map(row => row.Month))].sort();
+const brands = [...new Set(history.map(row => row.Brand_Name))].sort();
+const monthly = new Map(dates.map(d => [d, sumColumn(history.filter(row => row.Month === d),
+  "TRx")]));
+const latest = history.filter(row => row.Month === dates.at(-1)).sort((a, b) => b.TRx - a.TRx);
+drawCards("market-cards", [
+  ["Latest monthly TRx", formatCount(monthly.get(dates.at(-1)))],
+  ["Leading brand", latest[0].Brand_Name],
+  ["Leader share", formatPercent(latest[0].TRx / monthly.get(dates.at(-1)))]
+]);
+drawChart("market-chart", "Brand share over time", dates, brands.map((b, i) => ({
+  label: b,
+  color: brandColors[b] ?? colors[i],
+  values: dates.map(d => monthly.get(d) > 0 && history.find(row => row.Month === d && row
+      .Brand_Name === b) ? history.find(row => row.Month === d && row.Brand_Name === b)
+    .TRx / monthly.get(d) : null)
+})), formatPercent);
+drawTable("market-table", "Competitive landscape · " + formatPeriod(dates.at(-1)),
+  ["Brand", "Manufacturer", "Molecule", "TRx", "Panel share"],
+  latest.map(row => [row.Brand_Name, row.Manufacturer, row.Molecule, formatCount(row.TRx),
+    formatPercent(row.TRx / monthly.get(row.Month))
+  ]));
+const segments = [...new Set(data.forecasts.filter(row => row.Metric !== "Gross_Revenue_USD").map(
+  row => row.Segment))];
+setOptions("segment", segments);
+if (segments.includes("Zepbound")) getElement("segment").value = "Zepbound";
+// Use the selected segment and number of months ahead for both forecast views.
+function updateForecast() {
+  const segment = getElement("segment").value,
+    monthsAhead = Number(getElement("horizon").value);
+  const forecast = data.forecasts.filter(row => row.Segment === segment && row.Metric !==
+      "Gross_Revenue_USD")
+    .sort((a, b) => a.Month.localeCompare(b.Month)).slice(0, monthsAhead);
   if (!forecast.length) {
-    for (const id of ["forecast-chart","held-out","audit"]) el(id).textContent="No forecast available for this segment.";
-    el("forecast-status").textContent="";
-    el("diagnostics").textContent="";
+    for (const id of ["forecast-chart", "held-out", "audit"]) getElement(id).textContent =
+      "No forecast available for this segment.";
+    getElement("forecast-status").textContent = "";
+    getElement("diagnostics").textContent = "";
     return;
   }
-  const isTrx=forecast[0].Metric==="TRx", format=isTrx?compact:money;
-  const actual=(isTrx ? history.filter(r=>r.Brand_Name===segment) :
-    data.nutrition_history.filter(r=>r.Supplement_Category===segment)).sort((a,b)=>a.Month.localeCompare(b.Month));
-  const padding=Array(actual.length).fill(null);
-  chart("forecast-chart",segment+(isTrx?" · synthetic prescriptions":" · synthetic nutrition sales")+" · next "+h+" months",
-    [...actual.map(r=>r.Month),...forecast.map(r=>r.Month)],
-    [{label:"Synthetic history",color:colors[0],values:actual.map(r=>isTrx?r.TRx:r.Total_Sales_USD)},
-     {label:"Forecast",color:colors[2],dash:true,values:[...padding,...forecast.map(r=>r.Forecast)]}],format,{high:[...padding,...forecast.map(r=>r.Upper_95)],low:[...padding,...forecast.map(r=>r.Lower_95)]});
-  const tests=data.detail.filter(r=>r.Segment===segment&&r.Horizon===h);
-  const testedDates=[...new Set(tests.map(r=>r.Month))].sort();
-  const heldOutSeries=[
-    {label:"Held out observation",color:colors[0],values:testedDates.map(d=>tests.find(r=>r.Month===d).Actual)},
-    ...["SARIMAX","Last value"].map((model,i)=>({label:model,color:colors[i+1],dash:i===1,
-      values:testedDates.map(d=>tests.find(r=>r.Month===d&&r.Model===model)?.Prediction ?? null)}))
+  const isTrx = forecast[0].Metric === "TRx",
+    format = isTrx ? formatCount : formatMoney;
+  const actual = (isTrx ? history.filter(row => row.Brand_Name === segment) :
+    data.nutrition_history.filter(row => row.Supplement_Category === segment)).sort((a, b) => a
+    .Month.localeCompare(b.Month));
+  const padding = Array(actual.length).fill(null);
+  drawChart("forecast-chart", segment + (isTrx ? " · synthetic prescriptions" :
+      " · synthetic nutrition sales") + " · next " + monthsAhead + " months",
+    [...actual.map(row => row.Month), ...forecast.map(row => row.Month)],
+    [{
+        label: "Synthetic history",
+        color: colors[0],
+        values: actual.map(row => isTrx ? row.TRx : row.Total_Sales_USD)
+      },
+      {
+        label: "Forecast",
+        color: colors[2],
+        dash: true,
+        values: [...padding, ...forecast.map(row => row.Forecast)]
+      }
+    ], format, {
+      high: [...padding, ...forecast.map(row => row.Upper_95)],
+      low: [...padding, ...forecast.map(row => row.Lower_95)]
+    });
+  const tests = data.detail.filter(row => row.Segment === segment && row.Horizon === monthsAhead);
+  const testedDates = [...new Set(tests.map(row => row.Month))].sort();
+  const heldOutSeries = [{
+      label: "Held out observation",
+      color: colors[0],
+      values: testedDates.map(d => tests.find(row => row.Month === d).Actual)
+    },
+    ...["SARIMAX", "Last value"].map((model, i) => ({
+      label: model,
+      color: colors[i + 1],
+      dash: i === 1,
+      values: testedDates.map(d => tests.find(row => row.Month === d && row.Model === model)
+        ?.Prediction ?? null)
+    }))
   ];
-  if(testedDates.length)chart("held-out","Held out forecasts · "+h+" months ahead",testedDates,heldOutSeries,format);
-  else el("held-out").textContent="Insufficient history for this backtest.";
-  el("forecast-status").textContent=segment+" · "+h+" months ahead · "+testedDates.length+
-    " distinct test "+(testedDates.length === 1 ? "month" : "months")+
-    (testedDates.length < 3 ? ". Too few test months to judge reliability." : ". Results use synthetic observations.");
-  const rows=data.audit.filter(r=>r.Segment===segment&&r.Horizon===h);
-  table("audit","Held out scorecard · "+h+" months ahead",
-    ["Model","Forecasts","MAE","RMSE","WAPE","Bias","80% coverage","95% coverage","Failed to converge"],
-    rows.map(r=>[r.Model,r.N,format(r.MAE),format(r.RMSE),pct(r.WAPE),
-    r.Bias==null?"—":format(r.Bias),pct(r.Coverage_80),pct(r.Coverage_95),
-    r.Model==="SARIMAX"?r.Nonconverged:"—"]));
-  const d=data.diagnostics.find(r=>r.Segment===segment);
-  el("diagnostics").textContent=d ? "Final fit · "+d.Training_Observations+" observations · Converged: "+(d.Converged?"yes":"no")+
-    " · Lag 1 residual autocorrelation: "+(d.Residual_ACF_1==null?"—":d.Residual_ACF_1.toFixed(2))+
-    " · Ljung–Box p-value: "+(d.Ljung_Box_P_Value==null?"—":d.Ljung_Box_P_Value.toFixed(3)) : "";
+  if (testedDates.length) drawChart("held-out", "Held out forecasts · " + monthsAhead +
+    " months ahead", testedDates, heldOutSeries, format);
+  else getElement("held-out").textContent = "Insufficient history for this backtest.";
+  getElement("forecast-status").textContent = segment + " · " + monthsAhead + " months ahead · " +
+    testedDates.length +
+    " distinct test " + (testedDates.length === 1 ? "month" : "months") +
+    (testedDates.length < 3 ? ". Too few test months to judge reliability." :
+      ". Results use synthetic observations.");
+  const rows = data.audit.filter(row => row.Segment === segment && row.Horizon === monthsAhead);
+  drawTable("audit", "Held out scorecard · " + monthsAhead + " months ahead",
+    ["Model", "Forecasts", "MAE", "RMSE", "WAPE", "Bias", "80% coverage", "95% coverage",
+      "Failed to converge"
+    ],
+    rows.map(row => [row.Model, row.N, format(row.MAE), format(row.RMSE), formatPercent(row.WAPE),
+      row.Bias == null ? "—" : format(row.Bias), formatPercent(row.Coverage_80), formatPercent(
+        row.Coverage_95),
+      row.Model === "SARIMAX" ? row.Nonconverged : "—"
+    ]));
+  const d = data.diagnostics.find(row => row.Segment === segment);
+  getElement("diagnostics").textContent = d ? "Final fit · " + d.Training_Observations +
+    " observations · Converged: " + (d.Converged ? "yes" : "no") +
+    " · Lag 1 residual autocorrelation: " + (d.Residual_ACF_1 == null ? "—" : d.Residual_ACF_1
+      .toFixed(2)) +
+    " · Ljung–Box p-value: " + (d.Ljung_Box_P_Value == null ? "—" : d.Ljung_Box_P_Value.toFixed(
+    3)) : "";
 }
-options("case",[...new Set(data.scenarios.map(r=>r.Scenario))]);
-function updateScenario(){
-  const name=el("case").value;
-  const rows=data.scenarios.filter(r=>r.Scenario===name).sort((a,b)=>a.Month.localeCompare(b.Month));
-  if (!rows.length) {
-    el("scenario-chart").textContent="No results available for this scenario.";
-    el("scenario-cards").replaceChildren();
-    el("assumptions").textContent="";
+setOptions("case", [...new Set(data.scenarios.map(row => row.Scenario))]);
+
+function updateScenario() {
+  const scenarioName = getElement("case").value;
+  const scenarioRows = data.scenarios.filter(row => row.Scenario === scenarioName).sort((a, b) => a
+    .Month.localeCompare(b.Month));
+  if (!scenarioRows.length) {
+    getElement("scenario-chart").textContent = "No results available for this scenario.";
+    getElement("scenario-cards").replaceChildren();
+    getElement("assumptions").textContent = "";
     return;
   }
-  const last=rows.at(-1);
-  const delta=(base,scenario,format)=>{const v=total(rows,scenario)-total(rows,base);return (v>0?"+":"")+format(v);};
-  el("assumptions").textContent=last.Assumptions;
-  cards("scenario-cards",[["TRx change vs base",delta("Base_TRx","TRx",compact)],
-    ["Gross revenue change (USD)",delta("Base_Gross_USD","Gross_USD",money)],
-    ["Nutrition sales change (USD)",delta("Base_Nutrition_USD","Nutrition_USD",money)],
-    ["Final Eli Lilly share",pct(last.Lilly_Share)],
-    ["Final manufacturer HHI",Math.round(last.Manufacturer_HHI).toLocaleString()]]);
-  chart("scenario-chart",name+" · synthetic monthly prescription volume",rows.map(r=>r.Month),[
-    {label:"Base",color:colors[2],dash:true,values:rows.map(r=>r.Base_TRx)},
-    {label:"Selected scenario",color:colors[0],values:rows.map(r=>r.TRx)}],compact);
+  const finalMonth = scenarioRows.at(-1);
+  const delta = (base, scenario, format) => {
+    const difference = sumColumn(scenarioRows, scenario) - sumColumn(scenarioRows, base);
+    return (difference > 0 ? "+" : "") + format(difference);
+  };
+  getElement("assumptions").textContent = finalMonth.Assumptions;
+  drawCards("scenario-cards", [
+    ["TRx change vs base", delta("Base_TRx", "TRx", formatCount)],
+    ["Gross revenue change (USD)", delta("Base_Gross_USD", "Gross_USD", formatMoney)],
+    ["Nutrition sales change (USD)", delta("Base_Nutrition_USD", "Nutrition_USD", formatMoney)],
+    ["Final Eli Lilly share", formatPercent(finalMonth.Lilly_Share)],
+    ["Final manufacturer HHI", Math.round(finalMonth.Manufacturer_HHI).toLocaleString()]
+  ]);
+  drawChart("scenario-chart", scenarioName + " · synthetic monthly prescription volume",
+    scenarioRows.map(row => row.Month), [{
+        label: "Base",
+        color: colors[2],
+        dash: true,
+        values: scenarioRows.map(row => row.Base_TRx)
+      },
+      {
+        label: "Selected scenario",
+        color: colors[0],
+        values: scenarioRows.map(row => row.TRx)
+      }
+    ], formatCount);
 }
-for(const id of ["segment","horizon"])el(id).addEventListener("change",updateForecast);
-el("case").addEventListener("change",updateScenario);
-const peak=data.correlation.filter(r=>r.Correlation_Type==="First_Difference"&&r.Pearson_Correlation!=null)
-  .sort((a,b)=>b.Pearson_Correlation-a.Pearson_Correlation)[0];
-if(peak)el("lag-note").textContent="In the simulation, monthly changes aligned most closely at a "+peak.TRx_Lead_Months+
-  " month prescription lead (r = "+peak.Pearson_Correlation.toFixed(2)+"). The relationship was built into the generator.";
+for (const id of ["segment", "horizon"]) getElement(id).addEventListener("change", updateForecast);
+getElement("case").addEventListener("change", updateScenario);
+const peak = data.correlation.filter(row => row.Correlation_Type === "First_Difference" && row
+    .Pearson_Correlation != null)
+  .sort((a, b) => b.Pearson_Correlation - a.Pearson_Correlation)[0];
+if (peak) getElement("lag-note").textContent =
+  "In the simulation, monthly changes aligned most closely at a " + peak.TRx_Lead_Months +
+  " month prescription lead (r = " + peak.Pearson_Correlation.toFixed(2) +
+  "). The relationship was built into the generator.";
 const reportedQuarters = ["2026 Q1", "2026 Q2", "2026 Q3"];
-chart("reported-volume", "Wegovy franchise volume by quarter · reported U.S. estimates",
-  reportedQuarters, [{label:"Reported volume", color:colors[0], values:[4.7e6, 6.8e6, 7.6e6]}], compact);
-table("reported-volume-values","Published quarterly estimates",["Quarter","Prescriptions"],
-  [["Q1 2026","~4.7 million"],["Q2 2026","~6.8 million"],["Q3 2026","~7.6 million"]]);
+drawChart("reported-volume", "Wegovy franchise volume by quarter · reported U.S. estimates",
+  reportedQuarters, [{
+    label: "Reported volume",
+    color: colors[0],
+    values: [4.7e6, 6.8e6, 7.6e6]
+  }], formatCount);
+drawTable("reported-volume-values", "Published quarterly estimates", ["Quarter", "Prescriptions"],
+  [
+    ["Q1 2026", "~4.7 million"],
+    ["Q2 2026", "~6.8 million"],
+    ["Q3 2026", "~7.6 million"]
+  ]);
+
 function updateCost() {
-  const selectedCost = Number(el("cost-option").value);
-  cards("cost-cards", [["Self-pay starting offer", money(149)],
-    ["Selected offer or copay", money(selectedCost)],
-    ["Difference for one month", money(149-selectedCost)]]);
+  const selectedCost = Number(getElement("cost-option").value);
+  drawCards("cost-cards", [
+    ["Self-pay starting offer", formatMoney(149)],
+    ["Selected offer or copay", formatMoney(selectedCost)],
+    ["Difference for one month", formatMoney(149 - selectedCost)]
+  ]);
 }
-el("cost-option").addEventListener("change",updateCost);
-function renderMedicare(cms) {
-  el("cms-offline").hidden = true;
-  el("cms-content").hidden = false;
-  const brands = cms.eligibility.map(row => row.brand);
-  const years = [...new Set(cms.annual.map(row => row.period))].sort();
-  const periods = new Map(years.map(year => [year, cms.annual.filter(row => row.period === year)]));
-  for (const row of cms.preliminary) {
+getElement("cost-option").addEventListener("change", updateCost);
+// Published Medicare counts keep missing values and preliminary periods visible.
+function renderMedicare(medicareData) {
+  getElement("cms-offline").hidden = true;
+  getElement("cms-content").hidden = false;
+  const brands = medicareData.eligibility.map(row => row.brand);
+  const years = [...new Set(medicareData.annual.map(row => row.period))].sort();
+  const periods = new Map(years.map(year => [year, medicareData.annual.filter(row => row.period ===
+    year)]));
+  for (const row of medicareData.preliminary) {
     const key = row.period + " · preliminary";
     if (!periods.has(key)) periods.set(key, []);
     periods.get(key).push(row);
   }
-  options("cms-period", [...periods.keys()]);
-  el("cms-period").value = [...periods.keys()].at(-1);
-  const shares = value => value > 0 && value < 0.001 ? "<0.1%" : pct(value);
-  const metricLabels = {fills:"Prescription fills", spending:"Gross spending (USD)",
-    share:"Share of the four brands"};
+  setOptions("cms-period", [...periods.keys()]);
+  getElement("cms-period").value = [...periods.keys()].at(-1);
+  const shares = value => value > 0 && value < 0.001 ? "<0.1%" : formatPercent(value);
+  const metricLabels = {
+    fills: "Prescription fills",
+    spending: "Gross spending (USD)",
+    share: "Share of the four brands"
+  };
   const count = n => n == null ? "—" : Math.round(n).toLocaleString("en-US");
   const dollars = n => n == null ? "—" : "$" + count(n);
+
   function updateMedicareChart() {
-    const metric=el("cms-metric").value;
-    const selected=el("cms-period").value;
-    const selectedRows=periods.get(selected);
-    const format={fills:compact,spending:money,share:pct}[metric];
-    chart("cms-period-chart", metricLabels[metric]+" · "+selected, brands,
-      brands.map((brand,i)=>({label:brand,color:brandColors[brand] ?? colors[i],
-        values:brands.map(label=>label===brand ? selectedRows.find(row=>row.brand===brand)?.[metric] ?? null : null)})),
-      format,null,true,-1,true);
-    const series=brands.map((brand,i)=>({
-      label:brand,color:brandColors[brand] ?? colors[i],
-      values:years.map(year=>periods.get(year).find(row=>row.brand===brand)?.[metric] ?? null)
+    const metric = getElement("cms-metric").value;
+    const selected = getElement("cms-period").value;
+    const selectedRows = periods.get(selected);
+    const format = {
+      fills: formatCount,
+      spending: formatMoney,
+      share: formatPercent
+    } [metric];
+    drawChart("cms-period-chart", metricLabels[metric] + " · " + selected, brands,
+      brands.map((brand, i) => ({
+        label: brand,
+        color: brandColors[brand] ?? colors[i],
+        values: brands.map(label => label === brand ? selectedRows.find(row => row.brand ===
+          brand)?.[metric] ?? null : null)
+      })),
+      format, null, true, -1, true);
+    const series = brands.map((brand, i) => ({
+      label: brand,
+      color: brandColors[brand] ?? colors[i],
+      values: years.map(year => periods.get(year).find(row => row.brand === brand)?.[
+        metric] ?? null)
     }));
-    const shown=years.filter((year,i)=>series.some(line=>line.values[i]!=null));
-    el("cms-chart-note").textContent=metric==="share"
-      ? (shown.length ? "All four brands reported fills in "+shown.join(", ")+". Earlier years have an incomplete total." :
-        "No annual period has a complete four brand total for share.")
-      : "Lines start at the first usable published value. They leave gaps where figures are unavailable.";
-    const index=years.indexOf(selected);
-    chart("cms-chart",metricLabels[metric]+" · finalized annual data"+
-      (index>=0 ? " · "+selected+" highlighted" : ""),years,series,format,null,true,index);
-    if (index<0) el("cms-chart-note").textContent+=" The selected preliminary period is shown in the comparison chart below.";
+    const shown = years.filter((year, i) => series.some(line => line.values[i] != null));
+    getElement("cms-chart-note").textContent = metric === "share" ?
+      (shown.length ? "All four brands reported fills in " + shown.join(", ") +
+        ". Earlier years have an incomplete total." :
+        "No annual period has a complete four brand total for share.") :
+      "Lines start at the first usable published value. They leave gaps where figures are unavailable.";
+    const index = years.indexOf(selected);
+    drawChart("cms-chart", metricLabels[metric] + " · finalized annual data" +
+      (index >= 0 ? " · " + selected + " highlighted" : ""), years, series, format, null, true,
+      index);
+    if (index < 0) getElement("cms-chart-note").textContent +=
+      " The selected preliminary period is shown in the comparison chart below.";
   }
+
   function updateMedicarePeriod() {
-    const period = el("cms-period").value;
-    table("cms-table", period, ["Brand","Fills","Gross spending (USD)","Share of four brands"],
+    const period = getElement("cms-period").value;
+    drawTable("cms-table", period, ["Brand", "Fills", "Gross spending (USD)",
+        "Share of four brands"],
       brands.map(brand => {
-        const row=periods.get(period).find(row=>row.brand===brand) ?? {};
-        return [brand,count(row.fills),dollars(row.spending),shares(row.share)];
+        const row = periods.get(period).find(row => row.brand === brand) ?? {};
+        return [brand, count(row.fills), dollars(row.spending), shares(row.share)];
       }));
   }
   const scores = brands.flatMap(brand => {
-    const trials = cms.trials.filter(row => row.brand === brand);
+    const trials = medicareData.trials.filter(row => row.brand === brand);
     if (!trials.length) return [];
-    const denominator = total(trials, "actual");
-    return [["Last value","last"],["Trend","drift"]].map(([label, key]) => {
+    const denominator = sumColumn(trials, "actual");
+    return [
+      ["Last value", "last"],
+      ["Trend", "drift"]
+    ].map(([label, key]) => {
       const error = trials.reduce((sum, row) => sum + Math.abs(row[key] - row.actual), 0);
-      return [brand, label, trials.length, count(error / trials.length), pct(error / denominator)];
+      return [brand, label, trials.length, count(error / trials.length), formatPercent(
+        error / denominator)];
     });
   });
   if (scores.length) {
-    table("cms-audit","Annual backtest scorecard",
-      ["Brand","Model","Test years","Average absolute miss (fills)","WAPE"], scores);
-    table("cms-trials","Actual fills and both forecasts",
-      ["Brand","Test year","Actual fills","Last value forecast","Trend forecast"],
-      cms.trials.map(row => [row.brand,row.period,count(row.actual),count(row.last),count(row.drift)]));
+    drawTable("cms-audit", "Annual backtest scorecard",
+      ["Brand", "Model", "Test years", "Average absolute miss (fills)", "WAPE"], scores);
+    drawTable("cms-trials", "Actual fills and both forecasts",
+      ["Brand", "Test year", "Actual fills", "Last value forecast", "Trend forecast"],
+      medicareData.trials.map(row => [row.brand, row.period, count(row.actual), count(row.last),
+        count(row.drift)
+      ]));
   }
-  el("cms-coverage").textContent = "Years in a row with published fills through " + years.at(-1) + " · " +
-    cms.eligibility.map(row => row.brand + ": " + row.years + (row.years === 1 ? " year" : " years")).join(" · ") + ".";
-  const file = new Blob([JSON.stringify(cms, null, 2)], {type:"application/json"});
-  el("cms-data-download").href = URL.createObjectURL(file);
-  el("cms-metric").addEventListener("change",updateMedicareChart);
-  el("cms-period").addEventListener("change",()=>{updateMedicareChart();updateMedicarePeriod();});
+  getElement("cms-coverage").textContent = "Years in a row with published fills through " + years
+    .at(-1) + " · " +
+    medicareData.eligibility.map(row => row.brand + ": " + row.years + (row.years === 1 ? " year" :
+      " years")).join(" · ") + ".";
+  const file = new Blob([JSON.stringify(medicareData, null, 2)], {
+    type: "application/json"
+  });
+  getElement("cms-data-download").href = URL.createObjectURL(file);
+  getElement("cms-metric").addEventListener("change", updateMedicareChart);
+  getElement("cms-period").addEventListener("change", () => {
+    updateMedicareChart();
+    updateMedicarePeriod();
+  });
   updateMedicareChart();
   updateMedicarePeriod();
 }
+
 function renderSection(id, render) {
   try {
     render();
   } catch (error) {
-    console.error("Unable to render "+id,error);
-    const section=el(id);
-    const message=document.createElement("p");
-    message.setAttribute("role","alert");
-    message.textContent="This section could not load. Reload the dashboard or use the data download to inspect the results.";
-    section.hidden=false;
+    console.error("Unable to render " + id, error);
+    const section = getElement(id);
+    const message = document.createElement("p");
+    message.setAttribute("role", "alert");
+    message.textContent =
+      "This section could not load. Reload the dashboard or use the data download to inspect the results.";
+    section.hidden = false;
     section.prepend(message);
-    section.querySelectorAll("select").forEach(control=>control.disabled=true);
+    section.querySelectorAll("select").forEach(control => control.disabled = true);
   }
 }
 if (data.medicare?.annual?.length && data.medicare?.eligibility?.length) {
-  renderSection("medicare",()=>renderMedicare(data.medicare));
+  renderSection("medicare", () => renderMedicare(data.medicare));
 }
 
-function renderMedicaid(source) {
-  const rows = source.rows;
+function renderMedicaid(medicaidData) {
+  const rows = medicaidData.rows;
   const brands = [...new Set(rows.map(row => row.brand))];
   const periods = [...new Set(rows.map(row => row.period))].sort();
-  el("medicaid").hidden = false;
+  getElement("medicaid").hidden = false;
   const series = brands.map((brand, index) => ({
     label: brand,
     color: brandColors[brand] ?? colors[index],
-    values: periods.map(period => rows.find(row => row.brand === brand && row.period === period)?.fills ?? null)
+    values: periods.map(period => rows.find(row => row.brand === brand && row.period ===
+      period)?.fills ?? null)
   }));
-  options("sdud-period", periods);
-  el("sdud-period").value=[...periods].reverse().find(period=>rows.some(row=>row.period===period&&row.fills!=null)) ?? periods.at(-1);
+  setOptions("sdud-period", periods);
+  getElement("sdud-period").value = [...periods].reverse().find(period => rows.some(row => row
+    .period === period && row.fills != null)) ?? periods.at(-1);
+
   function updateMedicaid() {
-    const period = el("sdud-period").value;
-    chart("sdud-chart", "Published prescriptions · " + period + " highlighted",
-      periods, series, compact, null, true, periods.indexOf(period));
-    const selectedRows=rows.filter(row=>row.period===period);
-    el("sdud-status").textContent=period+" · "+selectedRows.filter(row=>row.fills!=null).length+
-      " brands with published counts · "+selectedRows.reduce((sum,row)=>sum+(row.suppressed_rows ?? 0),0)+
+    const period = getElement("sdud-period").value;
+    drawChart("sdud-chart", "Published prescriptions · " + period + " highlighted",
+      periods, series, formatCount, null, true, periods.indexOf(period));
+    const selectedRows = rows.filter(row => row.period === period);
+    getElement("sdud-status").textContent = period + " · " + selectedRows.filter(row => row.fills !=
+        null).length +
+      " brands with published counts · " + selectedRows.reduce((sum, row) => sum + (row
+        .suppressed_rows ?? 0), 0) +
       " hidden package records. Published sums can understate the full count.";
-    table("sdud-table", period, ["Brand", "Published prescriptions", "Hidden package records", "Share of four brands"],
+    drawTable("sdud-table", period, ["Brand", "Published prescriptions", "Hidden package records",
+        "Share of four brands"
+      ],
       rows.filter(row => row.period === period).map(row => [
         row.brand, row.fills == null ? "—" : row.fills.toLocaleString("en-US"),
-        row.suppressed_rows, pct(row.share)
+        row.suppressed_rows, formatPercent(row.share)
       ]));
   }
-  const file = new Blob([JSON.stringify(source, null, 2)], {type:"application/json"});
-  el("sdud-download").href = URL.createObjectURL(file);
-  el("sdud-period").addEventListener("change", updateMedicaid);
+  const file = new Blob([JSON.stringify(medicaidData, null, 2)], {
+    type: "application/json"
+  });
+  getElement("sdud-download").href = URL.createObjectURL(file);
+  getElement("sdud-period").addEventListener("change", updateMedicaid);
   updateMedicaid();
 }
 if (data.medicaid?.rows?.length) {
-  renderSection("medicaid",()=>renderMedicaid(data.medicaid));
+  renderSection("medicaid", () => renderMedicaid(data.medicaid));
 } else {
-  document.querySelector('nav a[href="#medicaid"]').hidden=true;
+  document.querySelector('nav a[href="#medicaid"]').hidden = true;
 }
 
-renderSection("evidence",updateCost);
-renderSection("forecast",updateForecast);
-renderSection("scenario",updateScenario);
+renderSection("evidence", updateCost);
+renderSection("forecast", updateForecast);
+renderSection("scenario", updateScenario);
 </script>
 </body>
 </html>

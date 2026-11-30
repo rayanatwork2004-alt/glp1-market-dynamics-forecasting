@@ -1,4 +1,4 @@
-"""Synthetic cross-market data generation engine."""
+"""Generate synthetic prescription and nutrition records."""
 
 from __future__ import annotations
 
@@ -29,12 +29,11 @@ def _logistic_capacity_modifier(
 
 
 def generate_pharma_data(config: ProjectConfig) -> pd.DataFrame:
-    """Generate monthly synthetic pharmaceutical prescription data.
+    """Generate synthetic monthly prescriptions and gross revenue.
 
-    The generator combines brand-specific exponential growth, a gradual
-    saturation modifier, realistic NRx/TRx ratios, price inflation, and
-    Gaussian market noise. Pre-launch rows are retained with zero volumes so
-    downstream class-level calculations operate on a balanced monthly panel.
+    Each brand has assumed growth, a seasonal pattern and random variation.
+    TRx counts all prescriptions and NRx counts new prescriptions in this
+    example. Months before the simulated launch have zero volume.
     """
     rng = np.random.default_rng(config.random_seed)
     records = []
@@ -119,12 +118,10 @@ def generate_supplement_data(
     pharma: pd.DataFrame,
     config: ProjectConfig,
 ) -> pd.DataFrame:
-    """Generate companion nutrition demand linked to lagged GLP-1 TRx.
+    """Generate synthetic nutrition demand using an assumed prescription link.
 
-    Demand is driven by two-month lagged class TRx and cumulative class
-    exposure. The explicit lag creates a measurable lead-lag relationship
-    suitable for cross-market analytics while category-specific sensitivities
-    prevent the three series from becoming deterministic clones.
+    The chosen delay and response are built into the example. This makes
+    a pattern we can explore, but it provides no evidence of a real effect.
     """
     rng = np.random.default_rng(config.random_seed + 100)
 
@@ -219,7 +216,7 @@ def build_unified_analytical_layout(
     pharma: pd.DataFrame,
     supplements: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Return a normalized cross-market fact table for integrated analytics."""
+    """Put prescription and nutrition records into one table with shared columns."""
     pharma_fact = pharma.rename(
         columns={
             "Brand_Name": "Segment",
@@ -288,11 +285,10 @@ def calculate_cross_market_correlation(
     supplements: pd.DataFrame,
     lag_months: int = 2,
 ) -> pd.DataFrame:
-    """Quantify lead-lag correlation in levels and first differences.
+    """Compare prescriptions and nutrition sales at different time delays.
 
-    Level correlations demonstrate the engineered cross-market co-movement,
-    while first-difference correlations provide a stricter check that the
-    relationship is not solely an artifact of two upward-trending series.
+    Check both the values and their monthly changes. Two rising series can
+    look related simply because both grow over time.
     """
     class_trx = pharma.groupby("Month")["TRx"].sum().sort_index()
     nutrition_sales = (

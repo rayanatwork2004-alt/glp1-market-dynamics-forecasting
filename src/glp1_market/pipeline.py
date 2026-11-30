@@ -1,4 +1,4 @@
-"""End-to-end orchestration for the GLP-1 market analytics workflow."""
+"""Run the data generation, analysis, forecasts and dashboard export."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def _data_quality_summary(
     supplements: pd.DataFrame,
     unified: pd.DataFrame,
 ) -> dict:
-    """Return compact data-quality checks for pipeline observability."""
+    """Count missing values, duplicates and other basic data checks."""
     return {
         "pharma_rows": int(len(pharma)),
         "supplement_rows": int(len(supplements)),
@@ -52,7 +52,7 @@ def _data_quality_summary(
 
 
 def run_pipeline(config: ProjectConfig | None = None) -> dict[str, pd.DataFrame]:
-    """Execute generation, metrics, forecasting, persistence, and charts."""
+    """Create the synthetic data, run the analysis and save the results."""
     config = config or ProjectConfig()
     data_dir = Path(config.data_dir)
     output_dir = Path(config.output_dir)

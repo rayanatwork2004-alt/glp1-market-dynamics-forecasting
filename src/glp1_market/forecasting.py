@@ -1,4 +1,4 @@
-"""Segment-level SARIMAX forecasting for GLP-1 and nutrition markets."""
+"""Forecast each synthetic brand and nutrition category using SARIMAX."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from statsmodels.tsa.statespace.sarimax import SARIMAX
 
 @dataclass(frozen=True)
 class SarimaxSpec:
-    """Selected SARIMAX model specification and fit quality."""
+    """Store the chosen model settings and checks on how well it fitted."""
 
     order: tuple[int, int, int]
     seasonal_order: tuple[int, int, int, int]
@@ -25,7 +25,7 @@ class SarimaxSpec:
 
 
 def _trim_leading_zeros(series: pd.Series) -> pd.Series:
-    """Remove structural pre-launch zeros while preserving later observations."""
+    """Start the training history at the first month with prescriptions or sales."""
     positive_positions = np.flatnonzero(series.to_numpy() > 0)
     if positive_positions.size == 0:
         return series
@@ -35,12 +35,9 @@ def _trim_leading_zeros(series: pd.Series) -> pd.Series:
 def _candidate_specs(
     n_observations: int,
 ) -> Iterable[tuple[tuple[int, int, int], tuple[int, int, int, int]]]:
-    """Yield a deliberately compact SARIMAX search grid.
+    """Try a small set of model settings for the short monthly histories.
 
-    With only 26-48 post-launch monthly observations, exhaustive ARIMA grid
-    search is computationally wasteful and statistically fragile. This set
-    covers parsimonious level, differenced, and short-memory structures while
-    adding annual seasonality only when at least three years of history exist.
+    Include yearly seasonal patterns only with at least 36 observations.
     """
     non_seasonal = [
         (0, 1, 1),
@@ -66,7 +63,10 @@ def _candidate_specs(
 
 
 def select_sarimax_model(series: pd.Series) -> SarimaxSpec:
-    """Select the lowest-AIC SARIMAX specification on log-transformed data."""
+    """Choose the successfully fitted model with the lowest AIC score.
+
+    AIC balances how closely the model fits the data with its complexity.
+    """
     clean = series.astype(float).replace([np.inf, -np.inf], np.nan).dropna()
     clean = _trim_leading_zeros(clean)
 
@@ -118,7 +118,7 @@ def forecast_series(
     metric_name: str,
     segment_name: str,
 ) -> tuple[pd.DataFrame, SarimaxSpec]:
-    """Fit a SARIMAX model and return a back-transformed point forecast and prediction intervals."""
+    """Fit the chosen model, then return forecasts and ranges in the original units."""
     clean = series.astype(float).replace([np.inf, -np.inf], np.nan).dropna()
     clean = _trim_leading_zeros(clean)
     spec = select_sarimax_model(clean)
@@ -190,7 +190,7 @@ def forecast_segmented_metric(
     forecast_periods: int,
     metric_name: str,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Forecast a metric independently for every segment."""
+    """Make a separate forecast for each brand or nutrition category."""
     forecasts = []
     diagnostics = []
 
@@ -233,7 +233,7 @@ def build_forecasts(
     supplements: pd.DataFrame,
     forecast_periods: int = 24,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Build all required 24-month segment forecasts and diagnostics."""
+    """Build the prescription, nutrition and gross revenue forecasts."""
     trx_forecast, trx_diag = forecast_segmented_metric(
         pharma,
         segment_col="Brand_Name",
@@ -251,11 +251,8 @@ def build_forecasts(
         )
     )
 
-    # Translate TRx forecasts into an implied gross-revenue scenario using each
-    # brand's trailing-12-month realized gross revenue per prescription. This
-    # keeps the predictive requirement focused on TRx while still supporting
-    # the executive dual-axis revenue visualization without fitting a redundant
-    # second time-series model to a mechanically related synthetic measure.
+    # Estimate gross revenue from forecast prescriptions and each brand's
+    # average synthetic revenue per prescription over the last 12 active months.
     trailing = pharma[pharma["TRx"] > 0].copy()
     trailing = trailing.sort_values(["Brand_Name", "Month"])
     trailing["Revenue_Per_TRx"] = (

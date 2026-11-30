@@ -1,4 +1,4 @@
-"""Central configuration for the GLP-1 cross-market analytics project."""
+"""Settings and assumptions for the synthetic market example."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import pandas as pd
 
 @dataclass(frozen=True)
 class BrandConfig:
-    """Commercial assumptions for one pharmaceutical brand."""
+    """Synthetic volume and price assumptions for one brand."""
 
     manufacturer: str
     molecule: str
@@ -37,7 +37,7 @@ class SupplementConfig:
 
 @dataclass(frozen=True)
 class ProjectConfig:
-    """Top-level reproducible project configuration."""
+    """Choose the simulation dates, random seed, output folders and assumptions."""
 
     start_month: str = "2022-01-01"
     end_month: str = "2025-12-01"
